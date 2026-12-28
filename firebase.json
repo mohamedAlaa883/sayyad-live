@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "site": "sayyad-live",
+    "public": ".",
+    "ignore": ["firebase.json", ".github/**", "README.md"]
+  }
+}
