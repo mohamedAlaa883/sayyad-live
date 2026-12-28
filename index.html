@@ -1,0 +1,19 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>الصياد</title>
+<body style="margin:0;background:#0b120d;color:#ffc477;font-family:system-ui;display:grid;place-items:center;height:100vh">جارٍ تحميل اللعبة…</body>
+<script>
+(async function(){
+  var files=["p1.txt","p2.txt","p3.txt","p4.txt"], out=[];
+  try{
+    for(var i=0;i<files.length;i++){
+      var r=await fetch(files[i],{cache:"no-store"});
+      if(!r.ok) throw new Error("part "+i+" HTTP "+r.status);
+      out.push((await r.text()).replace(/\s+$/,""));
+    }
+    var html=out.join("");
+    document.open();document.write(html);document.close();
+  }catch(e){
+    document.body.innerHTML="<div style=\"text-align:center;padding:20px\">مش قادر يحمّل اللعبة<br><small>"+e.message+"</small></div>";
+  }
+})();
+</script>
+</html>
