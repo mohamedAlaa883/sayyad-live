@@ -3671,7 +3671,7 @@ function netDock(){
    '#qrScanOv .row{display:flex;gap:8px;width:min(86vw,420px)}'+
    '#qrScanOv input{flex:1;padding:10px;border-radius:12px;border:1px solid #ffffff33;background:#00000066;color:#fff;text-align:center;font-size:15px}'+
    '#qrScanOv button{padding:10px 16px;border-radius:12px;border:0;background:#7a8f3a;color:#fff;font-size:15px;font-family:inherit}'+
-   '#qrScanOv #qsX{background:#ffffff1f;border:1px solid #ffffff33}';
+   '#qrScanOv #qsX{background:#ffffff26;border:1px solid #ffffff55;font-size:15px;font-weight:700;padding:10px 16px}'+'#qrScanOv .top{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(86vw,420px);font-size:16px;font-weight:700}';
   document.head.appendChild(st);
   const d=document.createElement('div');d.id='netDock';
   d.innerHTML='<button id="dkScan">📷 سكان QR</button><button id="dkHost">🏠 افتح غرفة</button><button id="dkJoin">🔑 كود</button>';
@@ -3690,9 +3690,10 @@ function qrCodeFrom(txt){
 async function scanQR(){
   if(document.getElementById('qrScanOv'))return;
   const ov=document.createElement('div');ov.id='qrScanOv';
-  ov.innerHTML='<video id="qsV" playsinline muted autoplay></video>'+
+  ov.innerHTML='<div class="top"><b>📷 سكان QR</b><button id="qsX">✕ إغلاق</button></div>'+
+    '<video id="qsV" playsinline muted autoplay></video>'+
     '<div class="qs" id="qsT">وجّه الكاميرا ناحية كود الـQR</div>'+
-    '<div class="row"><input id="qsI" placeholder="أو اكتب الكود" maxlength="12"><button id="qsGo">انضم</button><button id="qsX">✕</button></div>';
+    '<div class="row"><input id="qsI" placeholder="أو اكتب الكود" maxlength="12"><button id="qsGo">انضم</button></div>';
   document.body.appendChild(ov);
   const v=document.getElementById('qsV'),T=document.getElementById('qsT');
   let stream=null,stop=false;
@@ -3715,6 +3716,7 @@ async function scanQR(){
       T.textContent='المتصفح ده مابيدعمش قراية الـQR — اكتب الكود تحت';
     }
   }catch(e){
+    try{v.style.display='none'}catch(e2){}
     T.textContent='مش قادر أفتح الكاميرا — اكتب الكود تحت';
   }
 }
