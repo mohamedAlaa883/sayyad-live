@@ -3658,9 +3658,6 @@ window.__fishStep=function(dt){
 addNetMenu();
 setTimeout(addNetMenu,1500);
 (function(){const m=location.search.match(/[?&]room=([A-Za-z0-9]{4,8})/);if(m)setTimeout(()=>{netPanel();joinRoom(m[1])},600)})();
-</script>
-</body></html>
-
 /* ---- لعب جماعى بره البانل: زراير على الشاشة الرئيسية + سكان QR ---- */
 function netDock(){
   if(document.getElementById('netDock'))return;
@@ -3722,3 +3719,7 @@ async function scanQR(){
   }
 }
 setTimeout(netDock,1200);setTimeout(netDock,3000);
+
+</script>
+</body></html>
+
