@@ -3442,8 +3442,8 @@ var qrcode = function() {
 /* ================= لعب جماعى: الإنترنت (WebRTC) + نفس الشبكة ================= */
 const RTDB='https://alaa-apps-c2aed-default-rtdb.europe-west1.firebasedatabase.app';
 const WEB=(location.protocol.indexOf('http')===0?location.origin+'/':'https://sayyad-live.web.app/');
-const ICECFG=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
-const NET={on:false,client:false,mode:'',room:'',pc:null,dc:null,ws:null,conn:false,tA:0,tP:0,avat:null,rp:null,timer:null,ice:0};
+const ICECFG=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}];
+const NET={on:false,client:false,mode:'',room:'',pc:null,dc:null,ws:null,conn:false,tA:0,tP:0,avat:null,rp:null,timer:null,ice:0,to:null};
 const rndRoom=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s};
 const rtU=p=>RTDB+p+'.json';
 async function rtSet(p,v){try{const r=await fetch(rtU(p),{method:'PUT',body:JSON.stringify(v)});return r.ok}catch(e){return false}}
@@ -3475,8 +3475,13 @@ function onMsg(m){
   else if(m.t==='k'){const d=herd[m.i];if(d&&!d.dead)d.dead=1}
   else if(m.t==='hi'){npSt('متوصل ✓');NET.conn=true;document.getElementById('npQR')&&(document.getElementById('npQR').style.display='none')}
 }
+function netWatch(pc){
+  if(NET.to)clearTimeout(NET.to);
+  NET.to=setTimeout(()=>{if(!NET.conn){const st=pc&&pc.iceConnectionState||'?';npSt(st==='checking'||st==='new'?'مش قادرين يتوصلوا — الشبكتين مش شايفين بعض. جرّبوا نفس الواي فاي أو اضغطوا جرّب تاني':'مش قادرين يتوصلوا ('+st+') — جرّب تاني')}},15000);
+}
+function netClearWatch(){if(NET.to){clearTimeout(NET.to);NET.to=null}}
 function wire(ch){
-  NET.dc=ch;ch.onopen=()=>{NET.conn=true;npSt('متوصل ✓');send({t:'hi'})};
+  NET.dc=ch;ch.onopen=()=>{NET.conn=true;netClearWatch();npSt('متوصل ✓');send({t:'hi'})};
   ch.onmessage=e=>{try{onMsg(JSON.parse(e.data))}catch(x){}};
   ch.onclose=()=>{NET.conn=false;npSt('الاتصال قفل')};
 }
@@ -3488,7 +3493,8 @@ async function hostRoom(){
   if(!window.RTCPeerConnection)return npSt('المتصفح مش بيدعم WebRTC');
   NET.on=true;NET.client=false;NET.mode='rtc';NET.room=rndRoom();
   npSt('بجهّز الغرفة…');
-  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;
+  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;netWatch(pc);
+  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'&&!NET.conn)npSt('الاتصال فشل — جرّبوا تاني')};
   pc.onicecandidate=e=>{if(e.candidate)rtSet('/rooms/'+NET.room+'/hc/'+(NET.ice++),e.candidate.toJSON())};
   pc.ondatachannel=e=>wire(e.channel);
   const dc=pc.createDataChannel('game',{ordered:true});wire(dc);
@@ -3513,7 +3519,8 @@ async function joinRoom(code){
   code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4)return npSt('اكتب كود صح');
   if(!window.RTCPeerConnection)return npSt('المتصفح مش بيدعم WebRTC');
   NET.on=true;NET.client=true;NET.mode='rtc';NET.room=code;npSt('بدور على الغرفة…');
-  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;
+  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;netWatch(pc);
+  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'&&!NET.conn)npSt('الاتصال فشل — جرّبوا تاني')};
   pc.onicecandidate=e=>{if(e.candidate)rtSet('/rooms/'+code+'/jc/'+(NET.ice++),e.candidate.toJSON())};
   pc.ondatachannel=e=>wire(e.channel);
   let got=false;
@@ -3523,7 +3530,7 @@ async function joinRoom(code){
     if(r.hc)for(const k in r.hc){if(!r.hc[k]||r.hc[k].__d)continue;try{await pc.addIceCandidate(r.hc[k])}catch(e){}r.hc[k].__d=1}
   },900);
 }
-function closeRoom(){try{NET.pc&&NET.pc.close()}catch(e){}try{NET.ws&&NET.ws.close()}catch(e){}if(NET.timer)clearInterval(NET.timer);NET.timer=null;NET.conn=false;NET.on=false;if(NET.room)rtDel('/rooms/'+NET.room);if(NET.avat){sc.remove(NET.avat);NET.avat=null}NET.rp=null;npSt('اتقفل')}
+function closeRoom(){try{NET.pc&&NET.pc.close()}catch(e){}try{NET.ws&&NET.ws.close()}catch(e){}if(NET.timer)clearInterval(NET.timer);NET.timer=null;NET.conn=false;NET.on=false;if(NET.room&&!NET.client)rtDel('/rooms/'+NET.room);if(NET.avat){sc.remove(NET.avat);NET.avat=null}NET.rp=null;npSt('اتقفل')}
 
 /* ---- نفس الشبكة (السيرفر اللى جو الـAPK) ---- */
 function joinLan(ip){
