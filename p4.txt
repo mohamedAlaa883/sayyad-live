@@ -3450,10 +3450,10 @@ async function rtSet(p,v){try{const r=await fetch(rtU(p),{method:'PUT',body:JSON
 async function rtGet(p){try{const r=await fetch(rtU(p));return await r.json()}catch(e){return null}}
 async function rtDel(p){try{await fetch(rtU(p),{method:'DELETE'})}catch(e){}}
 /* ---- هوية اللاعب + آخر اللاعبين اللى اتعرفت عليهم ---- */
-const ME=(()=>{try{const x=JSON.parse(localStorage.getItem('sayyadMe')||'null');if(x&&x.id&&x.name)return x}catch(e){}const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let id='';for(let i=0;i<4;i++)id+=A[Math.floor(Math.random()*A.length)];const me={id:id,name:'صياد '+id};try{localStorage.setItem('sayyadMe',JSON.stringify(me))}catch(e){}return me})();
-function meSave(){try{localStorage.setItem('sayyadMe',JSON.stringify(ME))}catch(e){}try{rtSet('/players/'+ME.id,{id:ME.id,name:ME.name,room:(NET.room||REL.code||''),t:Date.now()})}catch(e){}}
-function friendsGet(){try{return JSON.parse(localStorage.getItem('sayyadFriends')||'[]')}catch(e){return []}}
-function friendAdd(f){if(!f||!f.id||f.id===ME.id)return;const L=friendsGet().filter(x=>x.id!==f.id);L.unshift({id:f.id,name:f.name||('#'+f.id),t:Date.now()});try{localStorage.setItem('sayyadFriends',JSON.stringify(L.slice(0,12)))}catch(e){}try{renderFriends()}catch(e){}}
+const ME=(()=>{let x=null;try{x=JSON.parse(localStorage.getItem('alaaPlayer')||'null')}catch(e){}if(!x||!x.id||!x.name){try{const y=JSON.parse(localStorage.getItem('sayyadMe')||'null');if(y&&y.id&&y.name)x=y}catch(e){}}if(x&&x.id&&x.name){try{localStorage.setItem('alaaPlayer',JSON.stringify({id:x.id,name:x.name}))}catch(e){}return {id:x.id,name:x.name}}const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let id='';for(let i=0;i<4;i++)id+=A[Math.floor(Math.random()*A.length)];const me={id:id,name:'صياد '+id};try{localStorage.setItem('alaaPlayer',JSON.stringify(me))}catch(e){}return me})();
+function meSave(){try{localStorage.setItem('alaaPlayer',JSON.stringify({id:ME.id,name:ME.name}))}catch(e){}try{localStorage.setItem('sayyadMe',JSON.stringify(ME))}catch(e){}try{rtSet('/players/'+ME.id,{id:ME.id,name:ME.name,room:(NET.room||REL.code||''),t:Date.now()})}catch(e){}}
+function friendsGet(){const out=[],seen={};try{JSON.parse(localStorage.getItem('sohraFriends')||'[]').forEach(function(f){if(f&&(f.uid||f.id)&&!seen[f.uid||f.id]){seen[f.uid||f.id]=1;out.push({id:f.uid||f.id,name:f.name||('#'+(f.uid||f.id)),t:f.at||f.t||0})}})}catch(e){}try{JSON.parse(localStorage.getItem('sayyadFriends')||'[]').forEach(function(f){if(f&&f.id&&!seen[f.id]){seen[f.id]=1;out.push({id:f.id,name:f.name||('#'+f.id),t:f.t||0})}})}catch(e){}out.sort(function(a,b){return (b.t||0)-(a.t||0)});return out}
+function friendAdd(f){if(!f||!f.id||f.id===ME.id)return;const L=friendsGet().filter(x=>x.id!==f.id);L.unshift({id:f.id,name:f.name||('#'+f.id),t:Date.now()});const S=L.slice(0,12);try{localStorage.setItem('sayyadFriends',JSON.stringify(S))}catch(e){}try{localStorage.setItem('sohraFriends',JSON.stringify(S.map(function(x){return {uid:x.id,name:x.name,at:x.t}})))}catch(e){}try{rtSet('/friends/'+ME.id+'/'+f.id,{name:(f.name||('#'+f.id)).slice(0,24)})}catch(e){}try{renderFriends()}catch(e){}}
 async function friendRoom(id){try{return await rtGet('/players/'+id)}catch(e){return null}}
 
 /* ---- قناة احتياطية عبر Firebase: بتشتغل لما WebRTC يفشل بين شبكتين ---- */
@@ -3660,3 +3660,65 @@ setTimeout(addNetMenu,1500);
 (function(){const m=location.search.match(/[?&]room=([A-Za-z0-9]{4,8})/);if(m)setTimeout(()=>{netPanel();joinRoom(m[1])},600)})();
 </script>
 </body></html>
+
+/* ---- لعب جماعى بره البانل: زراير على الشاشة الرئيسية + سكان QR ---- */
+function netDock(){
+  if(document.getElementById('netDock'))return;
+  const st=document.createElement('style');st.id='netDockCSS';
+  st.textContent='#netDock{position:fixed;left:10px;top:54px;z-index:8000;display:flex;flex-direction:column;gap:8px;direction:rtl;font-family:system-ui,sans-serif}'+
+   '#netDock button{display:flex;align-items:center;gap:7px;padding:9px 13px;border-radius:14px;border:1px solid #ffffff2e;background:#14140fee;color:#f4ecd8;font-size:14px;font-family:inherit;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px #0006}'+
+   '#netDock button:active{transform:scale(.97)}#netDock #dkScan{background:#7a8f3aee;border-color:#ffffff40;font-weight:700}'+
+   '#qrScanOv{position:fixed;inset:0;z-index:10050;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:system-ui,sans-serif;direction:rtl;color:#f4ecd8}'+
+   '#qrScanOv video{width:min(86vw,420px);max-height:58vh;border-radius:16px;background:#000;object-fit:cover}'+
+   '#qrScanOv .qs{font-size:14px;opacity:.85;text-align:center;max-width:88vw}'+
+   '#qrScanOv .row{display:flex;gap:8px;width:min(86vw,420px)}'+
+   '#qrScanOv input{flex:1;padding:10px;border-radius:12px;border:1px solid #ffffff33;background:#00000066;color:#fff;text-align:center;font-size:15px}'+
+   '#qrScanOv button{padding:10px 16px;border-radius:12px;border:0;background:#7a8f3a;color:#fff;font-size:15px;font-family:inherit}'+
+   '#qrScanOv #qsX{background:#ffffff1f;border:1px solid #ffffff33}';
+  document.head.appendChild(st);
+  const d=document.createElement('div');d.id='netDock';
+  d.innerHTML='<button id="dkScan">📷 سكان QR</button><button id="dkHost">🏠 افتح غرفة</button><button id="dkJoin">🔑 كود</button>';
+  document.body.appendChild(d);
+  document.getElementById('dkScan').onclick=scanQR;
+  document.getElementById('dkHost').onclick=()=>{hostRoom()};
+  document.getElementById('dkJoin').onclick=()=>{netPanel();const i=document.getElementById('npCode');if(i){i.focus();i.select()}};
+}
+function qrCodeFrom(txt){
+  if(!txt)return '';
+  const m=String(txt).match(/[?&](?:room|r)=([A-Za-z0-9]{4,12})/);
+  if(m)return m[1].toUpperCase();
+  const t=String(txt).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return (t.length>=4&&t.length<=12)?t:'';
+}
+async function scanQR(){
+  if(document.getElementById('qrScanOv'))return;
+  const ov=document.createElement('div');ov.id='qrScanOv';
+  ov.innerHTML='<video id="qsV" playsinline muted autoplay></video>'+
+    '<div class="qs" id="qsT">وجّه الكاميرا ناحية كود الـQR</div>'+
+    '<div class="row"><input id="qsI" placeholder="أو اكتب الكود" maxlength="12"><button id="qsGo">انضم</button><button id="qsX">✕</button></div>';
+  document.body.appendChild(ov);
+  const v=document.getElementById('qsV'),T=document.getElementById('qsT');
+  let stream=null,stop=false;
+  const done=()=>{stop=true;try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}try{ov.remove()}catch(e){}};
+  const join=(code)=>{const c=qrCodeFrom(code);if(!c)return false;done();joinRoom(c);return true};
+  document.getElementById('qsX').onclick=done;
+  document.getElementById('qsGo').onclick=()=>{const val=document.getElementById('qsI').value;if(!join(val))T.textContent='الكود مش صح — جرّب تاني'};
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    v.srcObject=stream;try{await v.play()}catch(e){}
+    if('BarcodeDetector' in window){
+      const det=new window.BarcodeDetector({formats:['qr_code']});
+      const tick=async()=>{
+        if(stop)return;
+        try{const codes=await det.detect(v);if(codes&&codes.length){const raw=codes[0].rawValue;if(join(raw))return}}catch(e){}
+        setTimeout(tick,320);
+      };
+      setTimeout(tick,500);
+    }else{
+      T.textContent='المتصفح ده مابيدعمش قراية الـQR — اكتب الكود تحت';
+    }
+  }catch(e){
+    T.textContent='مش قادر أفتح الكاميرا — اكتب الكود تحت';
+  }
+}
+setTimeout(netDock,1200);setTimeout(netDock,3000);
