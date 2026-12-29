@@ -3493,7 +3493,7 @@ async function hostRoom(){
   if(!window.RTCPeerConnection)return npSt('المتصفح مش بيدعم WebRTC');
   NET.on=true;NET.client=false;NET.mode='rtc';NET.room=rndRoom();
   npSt('بجهّز الغرفة…');
-  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;netWatch(pc);
+  const pc=new RTCPeerConnection(ICECFG);NET.pc=pc;
   pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==='failed'&&!NET.conn)npSt('الاتصال فشل — جرّبوا تاني')};
   pc.onicecandidate=e=>{if(e.candidate)rtSet('/rooms/'+NET.room+'/hc/'+(NET.ice++),e.candidate.toJSON())};
   pc.ondatachannel=e=>wire(e.channel);
@@ -3503,7 +3503,7 @@ async function hostRoom(){
   showQR(NET.room);npSt('مستنى صاحبك يمسح الكود…');
   NET.timer=setInterval(async()=>{
     const r=await rtGet('/rooms/'+NET.room);if(!r)return;
-    if(r.j&&r.j.sdp&&pc.signalingState==='have-local-offer'){await pc.setRemoteDescription({type:'answer',sdp:r.j.sdp});npSt('بيتوصل…')}
+    if(r.j&&r.j.sdp&&pc.signalingState==='have-local-offer'){if(!NET.to)netWatch(pc);await pc.setRemoteDescription({type:'answer',sdp:r.j.sdp});npSt('بيتوصل…')}
     if(r.jc)for(const k in r.jc){if(!r.jc[k]||r.jc[k].__d){continue}try{await pc.addIceCandidate(r.jc[k])}catch(e){}r.jc[k].__d=1}
   },900);
 }
