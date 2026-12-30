@@ -69,3 +69,45 @@
 })();
 
 /* p14 متشال: القعود بقى جوه p6 نفسه (npcStep) */
+/* p15 — الانضمام: الكود اللى فى /players/<id> لازم نتأكد إن الغرفة بتاعته لسه موجودة قبل ما ننضم */
+(function () {
+  'use strict';
+  if (window.__p15) return; window.__p15 = 1;
+  try {
+    var _fr = friendRoom;
+    friendRoom = async function (id) {
+      var p = await _fr.apply(this, arguments);
+      try {
+        if (p && p.room) {
+          var r = await rtGet('/rooms/' + p.room);
+          var alive = r && (r.h || r.j || r.rel || r.st);
+          if (!alive) { window.__p15stale = p.room; p.room = ''; }
+          else { window.__p15ok = p.room; }
+        }
+      } catch (e) { window.__p15e1 = e.message; }
+      return p;
+    };
+  } catch (e) { window.__p15e1 = e.message; }
+  try {
+    var _close = closeRoom;
+    closeRoom = function () {
+      var r = _close.apply(this, arguments);
+      try { rtSet('/players/' + ME.id, { id: ME.id, name: ME.name, room: '', t: Date.now() }); } catch (e) { }
+      return r;
+    };
+  } catch (e) { window.__p15e2 = e.message; }
+  /* رسالة أوضح بدل «مفيش غرفة بالكود ده» وهى لسه بتدوّر */
+  try {
+    var _join = joinRoom;
+    joinRoom = function (code) {
+      var t0 = Date.now(), orig = npSt, wrapped = function (m) {
+        var a = [].slice.call(arguments);
+        if (typeof m === 'string' && m.indexOf('مفيش غرفة') === 0 && Date.now() - t0 < 9000) a[0] = 'بدور على الغرفة ' + code + '…';
+        return orig.apply(this, a);
+      };
+      npSt = wrapped;
+      setTimeout(function () { if (npSt === wrapped) npSt = orig; }, 9500);
+      return _join.apply(this, arguments);
+    };
+  } catch (e) { window.__p15e3 = e.message; }
+})();
