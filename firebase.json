@@ -2,22 +2,46 @@
   "hosting": {
     "site": "sayyad-live",
     "public": ".",
-    "ignore": ["firebase.json", ".github/**", "README.md"],
+    "ignore": [
+      "firebase.json",
+      ".github/**",
+      "README.md"
+    ],
     "headers": [
       {
         "source": "**",
         "headers": [
-          { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains; preload" },
-          { "key": "X-Content-Type-Options", "value": "nosniff" },
-          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-          { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-          { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(self), microphone=()" }
+          {
+            "key": "Strict-Transport-Security",
+            "value": "max-age=31536000; includeSubDomains; preload"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=()"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(js|txt|json|html|webmanifest)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, max-age=0, must-revalidate"
+          }
         ]
       }
-    ],
-    "rewrites": [
-      { "source": "/favicon.ico", "destination": "/favicon.png" },
-      { "source": "/manifest.json", "destination": "/manifest.webmanifest" }
     ]
   }
 }
