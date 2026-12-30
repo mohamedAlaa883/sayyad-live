@@ -1,0 +1,265 @@
+<!doctype html><html><head><meta charset="utf-8"><title>glb test</title>
+<style>body{margin:0;background:#222;color:#fff;font-family:system-ui}canvas{display:block}#log{position:fixed;top:6px;left:6px;font-size:12px;white-space:pre;background:#0009;padding:6px;border-radius:6px}</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>/* glb3 — لودر GLB كامل لهيكل عظمى وأنيميشن (three r150+) بدون GLTFLoader
+   بيرجّع { root, clips } — root فيه SkinnedMesh جاهز، وclips مصفوفة AnimationClip
+   بيتعامل مع: nodes/TRS، meshes، skins (inverseBindMatrices + JOINTS_0/WEIGHTS_0)،
+   animations (translation/rotation/scale)، ومواد pbrMetallicRoughness بالألوان. */
+(function (global) {
+  'use strict';
+  var COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+  var NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+
+  function parseGLB(buf) {
+    var dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not glb');
+    var off = 12, json = null, bin = null;
+    while (off + 8 <= buf.byteLength) {
+      var len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      var chunk = buf.slice(off + 8, off + 8 + len);
+      if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(chunk));
+      else if (type === 0x004E4942) bin = chunk;
+      off += 8 + len;
+    }
+    if (!json) throw new Error('no json chunk');
+    return { json: json, bin: bin };
+  }
+
+  function makeAccessor(g, bin, i) {
+    var a = g.accessors[i], bv = g.bufferViews[a.bufferView];
+    var Arr = COMP[a.componentType], n = NUM[a.type];
+    var start = (bv.byteOffset || 0) + (a.byteOffset || 0);
+    var stride = bv.byteStride || 0;
+    var count = a.count, total = count * n;
+    if (!stride || stride === n * Arr.BYTES_PER_ELEMENT) {
+      return new Arr(bin, start, total);
+    }
+    var out = new Arr(total), src = new DataView(bin), esz = Arr.BYTES_PER_ELEMENT;
+    for (var k = 0; k < count; k++) {
+      for (var c = 0; c < n; c++) {
+        var o = start + k * stride + c * esz;
+        out[k * n + c] = Arr === Float32Array ? src.getFloat32(o, true)
+          : Arr === Uint16Array ? src.getUint16(o, true)
+            : Arr === Uint32Array ? src.getUint32(o, true)
+              : Arr === Uint8Array ? src.getUint8(o)
+                : Arr === Int16Array ? src.getInt16(o, true)
+                  : src.getInt8(o);
+      }
+    }
+    return out;
+  }
+
+  function load(buf, T) {
+    var p = parseGLB(buf), g = p.json, bin = p.bin;
+    var nodes = g.nodes || [], meshes = g.meshes || [];
+    var objs = [], i;
+
+    function nodeObj(idx) {
+      var nd = nodes[idx], o = new T.Object3D();
+      o.name = nd.name || ('n' + idx);
+      if (nd.matrix) {
+        var m = new T.Matrix4().fromArray(nd.matrix);
+        m.decompose(o.position, o.quaternion, o.scale);
+      } else {
+        if (nd.translation) o.position.fromArray(nd.translation);
+        if (nd.rotation) o.quaternion.fromArray(nd.rotation);
+        if (nd.scale) o.scale.fromArray(nd.scale);
+      }
+      return o;
+    }
+
+    /* ١) كل النودز كـObject3D (العضم بتتحول لـBone بعدين لو ظهرت فى skin) */
+    for (i = 0; i < nodes.length; i++) objs.push(nodeObj(i));
+
+    /* ٢) ربط الأبناء */
+    var isChild = {};
+    for (i = 0; i < nodes.length; i++) {
+      var ch = nodes[i].children || [];
+      for (var c = 0; c < ch.length; c++) { objs[i].add(objs[ch[c]]); isChild[ch[c]] = 1; }
+    }
+
+    /* ٣) العضم: أى نود مستخدم كـjoint يتحول لـBone */
+    var jointSet = {};
+    (g.skins || []).forEach(function (sk) { (sk.joints || []).forEach(function (j) { jointSet[j] = 1; }); });
+    var boneOf = {};
+    for (i = 0; i < nodes.length; i++) {
+      if (!jointSet[i]) continue;
+      var b = new T.Bone();
+      b.name = objs[i].name;
+      b.position.copy(objs[i].position); b.quaternion.copy(objs[i].quaternion); b.scale.copy(objs[i].scale);
+      var kids = objs[i].children.slice();
+      for (var k = 0; k < kids.length; k++) b.add(kids[k]);
+      boneOf[i] = b;
+      /* استبدل النود بالعضم عند الأب */
+      var par = null;
+      for (var j2 = 0; j2 < nodes.length; j2++) {
+        if ((nodes[j2].children || []).indexOf(i) >= 0) { par = objs[j2]; break; }
+      }
+      if (par) { par.remove(objs[i]); par.add(b); }
+    }
+    function realObj(idx) { return boneOf[idx] || objs[idx]; }
+
+    /* ٤) الهياكل العظمية */
+    var skeletons = (g.skins || []).map(function (sk) {
+      var bones = (sk.joints || []).map(function (j) { return realObj(j); });
+      var inv = [];
+      if (sk.inverseBindMatrices !== undefined) {
+        var arr = makeAccessor(g, bin, sk.inverseBindMatrices);
+        for (var n = 0; n < bones.length; n++) {
+          inv.push(new T.Matrix4().fromArray(arr, n * 16));
+        }
+      } else {
+        for (var n2 = 0; n2 < bones.length; n2++) inv.push(new T.Matrix4());
+      }
+      return new T.Skeleton(bones, inv);
+    });
+
+    /* ٥) المواد */
+    var mats = (g.materials || []).map(function (m) {
+      var q = m.pbrMetallicRoughness || {}, col = q.baseColorFactor || [1, 1, 1, 1];
+      var mat = new T.MeshStandardMaterial({
+        color: new T.Color(col[0], col[1], col[2]),
+        metalness: q.metallicFactor === undefined ? 0 : q.metallicFactor,
+        roughness: q.roughnessFactor === undefined ? .85 : q.roughnessFactor,
+        side: m.doubleSided ? T.DoubleSide : T.FrontSide,
+        vertexColors: false
+      });
+      mat.name = m.name || '';
+      if (m.emissiveFactor) mat.emissive = new T.Color().fromArray(m.emissiveFactor);
+      return mat;
+    });
+
+    /* ٦) المجسمات */
+    var root = new T.Group();
+    root.name = 'glbRoot';
+    var meshByNode = {};
+    for (i = 0; i < nodes.length; i++) {
+      var nd = nodes[i];
+      if (nd.mesh === undefined) continue;
+      var mesh = meshes[nd.mesh];
+      var target = realObj(i);
+      var built = [];
+      for (var mi = 0; mi < (mesh.primitives || []).length; mi++) {
+        var prim = mesh.primitives[mi];
+        var geo = new T.BufferGeometry();
+        var attrs = prim.attributes || {};
+        var pos = makeAccessor(g, bin, attrs.POSITION);
+        geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+        if (attrs.NORMAL !== undefined) geo.setAttribute('normal', new T.BufferAttribute(makeAccessor(g, bin, attrs.NORMAL), 3));
+        if (attrs.TEXCOORD_0 !== undefined) geo.setAttribute('uv', new T.BufferAttribute(makeAccessor(g, bin, attrs.TEXCOORD_0), 2));
+        if (attrs.COLOR_0 !== undefined) {
+          var c0 = makeAccessor(g, bin, attrs.COLOR_0);
+          var cN = NUM[g.accessors[attrs.COLOR_0].type];
+          geo.setAttribute('color', new T.BufferAttribute(c0, cN));
+        }
+        if (prim.indices !== undefined) geo.setIndex(new T.BufferAttribute(makeAccessor(g, bin, prim.indices), 1));
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+
+        var mat = prim.material !== undefined ? mats[prim.material] : new T.MeshStandardMaterial({ color: 0xbbbbbb });
+        var isSkinned = nd.skin !== undefined && attrs.JOINTS_0 !== undefined && skeletons[nd.skin];
+        var m2;
+        if (isSkinned) {
+          var jArr = makeAccessor(g, bin, attrs.JOINTS_0);
+          var wArr = makeAccessor(g, bin, attrs.WEIGHTS_0);
+          var jType = g.accessors[attrs.JOINTS_0].componentType;
+          geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(jArr), 4));
+          var wOut = new Float32Array(wArr.length);
+          var wAcc = g.accessors[attrs.WEIGHTS_0];
+          var wType = wAcc.componentType;
+          var wMax = wType === 5121 ? 255 : wType === 5123 ? 65535 : 1;
+          var wNorm = wType !== 5126 && (wAcc.normalized !== false);
+          for (var wi = 0; wi < wArr.length; wi++) wOut[wi] = wNorm ? wArr[wi] / wMax : wArr[wi];
+          geo.setAttribute('skinWeight', new T.Float32BufferAttribute(wOut, 4));
+          m2 = new T.SkinnedMesh(geo, mat);
+          m2.name = (target.name || 'mesh') + '_sk';
+          m2.bind(skeletons[nd.skin], new T.Matrix4());
+        } else {
+          m2 = new T.Mesh(geo, mat);
+          m2.name = (target.name || 'mesh');
+        }
+        m2.castShadow = true; m2.receiveShadow = true;
+        m2.frustumCulled = false;
+        built.push(m2);
+        meshByNode[i] = built;
+      }
+      for (var bi = 0; bi < built.length; bi++) target.add(built[bi]);
+    }
+
+    /* ٧) الأنيميشن */
+    var clips = [];
+    (g.animations || []).forEach(function (anim, ai) {
+      var tracks = [];
+      (anim.channels || []).forEach(function (ch) {
+        var s = anim.samplers[ch.sampler];
+        var targetNode = ch.target && ch.target.node;
+        if (targetNode === undefined) return;
+        var obj = realObj(targetNode);
+        var path = ch.target.path; /* translation | rotation | scale */
+        var prop = path === 'rotation' ? 'quaternion' : path === 'translation' ? 'position' : path === 'scale' ? 'scale' : null;
+        if (!prop) return;
+        var times = makeAccessor(g, bin, s.input);
+        var vals = makeAccessor(g, bin, s.output);
+        var tArr = times instanceof Float32Array ? times : new Float32Array(times);
+        var vArr = vals instanceof Float32Array ? vals : new Float32Array(vals);
+        var name = obj.name + '.' + prop;
+        var track = prop === 'quaternion'
+          ? new T.QuaternionKeyframeTrack(name, tArr, vArr)
+          : new T.VectorKeyframeTrack(name, tArr, vArr);
+        if (s.interpolation === 'STEP') track.setInterpolation(T.InterpolateDiscrete);
+        else if (s.interpolation === 'CUBICSPLINE') {
+          /* CUBICSPLINE: خد القيم الوسطى بس (in/out tangents بين كل قيمة) */
+          var cnt = tArr.length, out = new Float32Array(cnt * (vArr.length / (cnt * 3)));
+          var comps = vArr.length / (cnt * 3);
+          for (var ti = 0; ti < cnt; ti++) {
+            for (var ci = 0; ci < comps; ci++) out[ti * comps + ci] = vArr[(ti * 3 + 1) * comps + ci];
+          }
+          track = prop === 'quaternion' ? new T.QuaternionKeyframeTrack(name, tArr, out) : new T.VectorKeyframeTrack(name, tArr, out);
+        }
+        tracks.push(track);
+      });
+      if (tracks.length) {
+        var clip = new T.AnimationClip(anim.name || ('anim' + ai), -1, tracks);
+        clips.push(clip);
+      }
+    });
+
+    /* ٨) الجذر: أضف كل النودز اللى مالهاش أب */
+    for (i = 0; i < nodes.length; i++) {
+      if (!isChild[i]) root.add(realObj(i));
+    }
+    return { root: root, clips: clips, json: g };
+  }
+
+  global.GLB3 = { load: load, parseGLB: parseGLB };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+</head><body><div id="log">loading…</div>
+<script>
+var log=function(s){document.getElementById('log').textContent+= '\n'+s;};
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+var scene=new THREE.Scene(); scene.background=new THREE.Color(0x334455);
+var cam=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 500);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
+var dl=new THREE.DirectionalLight(0xffffff, 2); dl.position.set(3,6,4); scene.add(dl);
+fetch('https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/glb/animals_pack/Deer.glb')
+ .then(function(r){return r.arrayBuffer();})
+ .then(function(b){
+   var m=GLB3.load(b, THREE);
+   log('clips '+m.clips.length+' children '+m.root.children.length);
+   var box=new THREE.Box3().setFromObject(m.root);
+   log('box h '+(box.max.y-box.min.y).toFixed(2)+' miny '+box.min.y.toFixed(2));
+   var s=1.15/(box.max.y-box.min.y);
+   var wrap=new THREE.Group(); wrap.add(m.root); wrap.scale.setScalar(s);
+   wrap.position.y=-box.min.y*s;
+   scene.add(wrap);
+   var mx=new THREE.AnimationMixer(m.root);
+   var walk=m.clips.filter(function(c){return /Walk/i.test(c.name)})[0]||m.clips[0];
+   if(walk){mx.clipAction(walk).play(); log('playing '+walk.name);}
+   var t0=performance.now();
+   (function loop(){ mx.update(0.016); renderer.render(scene,cam); requestAnimationFrame(loop); })();
+   cam.position.set(0,1.2,3.4); cam.lookAt(0,0.7,0);
+   window.__t5={clips:m.clips.length, h:(box.max.y-box.min.y)};
+ })
+ .catch(function(e){ log('ERR '+e.message); });
+</script></body></html>
