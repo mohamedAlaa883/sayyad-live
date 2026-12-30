@@ -258,19 +258,24 @@
     return loading[file];
   }
 
-  /* نسخة من موديل فيه هيكل عظمى: نعمل Skeleton جديد لعظام النسخة */
+  /* نسخة من موديل فيه هيكل عظمى (نفس طريقة SkeletonUtils): skeleton جديد + ربط العظام بالنسخة */
   function skinnedClone(src) {
-    var c = src.clone(true);
-    var byName = {}; c.traverse(function (o) { if (o.name) byName[o.name] = o; });
-    var srcSkins = []; src.traverse(function (o) { if (o.isSkinnedMesh) srcSkins.push(o); });
-    var dstSkins = []; c.traverse(function (o) { if (o.isSkinnedMesh) dstSkins.push(o); });
-    for (var i = 0; i < dstSkins.length && i < srcSkins.length; i++) {
-      var s = srcSkins[i], d = dstSkins[i];
-      var bones = s.skeleton.bones.map(function (b) { return byName[b.name] || b; });
-      d.skeleton = new T.Skeleton(bones, s.skeleton.boneInverses);
-      d.bindMode = s.bindMode;
-    }
-    return c;
+    var clone = src.clone(true);
+    var toSrc = new Map(), toDst = new Map();
+    (function par(a, b) {
+      toSrc.set(b, a); toDst.set(a, b);
+      for (var i = 0; i < a.children.length && i < b.children.length; i++) par(a.children[i], b.children[i]);
+    })(src, clone);
+    clone.traverse(function (node) {
+      if (!node.isSkinnedMesh) return;
+      var s = toSrc.get(node);
+      if (!s || !s.skeleton) return;
+      node.skeleton = s.skeleton.clone();
+      node.bindMatrix.copy(s.bindMatrix);
+      node.skeleton.bones = s.skeleton.bones.map(function (b) { return toDst.get(b) || b; });
+      node.bind(node.skeleton, node.bindMatrix);
+    });
+    return clone;
   }
 
   function clipsOf(m) {
