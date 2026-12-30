@@ -37,7 +37,7 @@
         html = html.replace("</body>", p5 + "</body>");
       }
     } catch (e) { }
-    html = html.replace("</body>", '<script src="p6.js"><\/script><script src="p7.js"><\/script><script src="p8.js"><\/script><script src="p9.js"><\/script><script src="p10.js"><\/script><script src="p11.js"><\/script></body>');
+    html = html.replace("</body>", '<script src="p6.js"><\/script><script src="p7.js"><\/script><script src="p8.js"><\/script><script src="p9.js"><\/script><script src="p10.js"><\/script><script src="p11.js"><\/script><script src="p16.js"><\/script></body>');
     document.open(); document.write(html); document.close();
   } catch (e) {
     retryScreen("خطأ في التحميل: " + e.message);
