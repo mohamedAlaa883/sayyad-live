@@ -150,12 +150,12 @@
       if (bt) { g.userData.__torchX = bt.position.x; g.userData.__torchZ = bt.position.z; }
     }
   }
-  var last = 0;
+  var last = 0, frame = 0;
   function loop(ts) {
     var t = (ts || 0) / 1000;
     var dt = last ? Math.min(.1, t - last) : 0.016; last = t;
-    if (scanned < 40) { scanned++; if (scanned === 12) { classify(false); bindTorch(); } }
-    if (scanned > 0 && (scanned % 180) === 0) { classify(true); bindTorch(); }
+    frame++;
+    if (frame === 10 || frame === 60 || (frame % 180) === 0) { classify(frame > 20); bindTorch(); }
     step(dt, t);
     requestAnimationFrame(loop);
   }
