@@ -215,13 +215,16 @@
     } catch (e) { window.__p6e5 = e.message; }
     hookShop(); hookRadar();
     labels(); setInterval(labels, 1500);
-    var last = now();
-    function loop() {
-      var t = now(), dt = Math.min(.1, (t - last) / 1000); last = t;
-      fixHeading(); torchStep(); npcStep(dt);
-      raf(loop);
+    var last = now(), lastTick = now();
+    function tick() {
+      var t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; lastTick = t;
+      try { fixHeading(); torchStep(); npcStep(dt); } catch (e) { window.__p6L = e.message; }
+      window.__p6f = (window.__p6f || 0) + 1;
     }
+    function loop() { tick(); raf(loop); }
     raf(loop);
+    /* لو الـrAF واقف (المتصفح بيهدّى الإطارات) بنكمّل بالإنترفال */
+    setInterval(function () { if (now() - lastTick > 350) tick(); }, 200);
   }
   try { boot(); } catch (e) { window.__p6e6 = e.message; }
 })();
