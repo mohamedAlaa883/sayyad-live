@@ -69,16 +69,22 @@
     for (var k = 0; k < npcObjs.length; k++) {
       var o = npcObjs[k], q = o.g.position;
       try { o.g.visible = !away && !stage; } catch (e) { }
-      /* القعدة: مكان ثابت على دايرة صغيرة حوالين المشعل — مفيش مشي ناحية اللاعب ولا لف حواليه */
-      if (o.sx === undefined) {
-        var a = (k * 2.399963) % 6.283185, r = 1.5 + (k % 3) * 0.32;
-        o.sx = o.t.x + Math.cos(a) * r; o.sz = o.t.z + Math.sin(a) * r;
+      /* القعدة: مكان ثابت على دايرة 2.5–3.5 متر حوالين المشعل */
+      if (o.bx === undefined) {
+        var a = (k * 2.399963) % 6.283185, r = 2.5 + (k % 3) * 0.45;
+        o.bx = o.t.x + Math.cos(a) * r; o.bz = o.t.z + Math.sin(a) * r;
       }
-      /* يروح مكان قعدته مرة واحدة وبعدها يثبت عليه */
-      var dxs = o.sx - q.x, dzs = o.sz - q.z, ds = Math.hypot(dxs, dzs);
-      if (ds > .05) { var st = Math.min(ds, 2.4 * dt); q.x += dxs / ds * st; q.z += dzs / ds * st; }
-      /* لو اللاعب زقّه بعيد عن قعدته، يرجع لقعدته بهدوء — مش بيتحرك ناحيته */
-      q.y = H(q.x, q.z) - .46 + Math.sin(now() / 720 + k * 1.7) * .012;
+      /* لو اللاعب واقف جنب القعدة، القعدة تتزحزح بعيد عنه (مش هو اللى يتحرك ناحيته) */
+      var tx = o.bx, tz = o.bz;
+      var px = tx - cam.position.x, pz = tz - cam.position.z, pd = Math.hypot(px, pz);
+      if (pd < 3 && pd > 0.01) { tx = cam.position.x + px / pd * 3; tz = cam.position.z + pz / pd * 3; }
+      /* ودايماً جوه دايرة 5 متر من المشعل */
+      var ox = tx - o.t.x, oz = tz - o.t.z, od = Math.hypot(ox, oz);
+      if (od > 5) { tx = o.t.x + ox / od * 5; tz = o.t.z + oz / od * 5; }
+      o.sx = tx; o.sz = tz;
+      var dxs = tx - q.x, dzs = tz - q.z, ds = Math.hypot(dxs, dzs);
+      if (ds > .05) { var st = Math.min(ds, 2.2 * dt); q.x += dxs / ds * st; q.z += dzs / ds * st; }
+      q.y = H(q.x, q.z) - .55 + Math.sin(now() / 720 + k * 1.7) * .012;
       var fx = o.t.x - q.x, fz = o.t.z - q.z;
       if (Math.hypot(fx, fz) > .01) o.g.rotation.y += wrapA(Math.atan2(-fx, -fz) - o.g.rotation.y) * Math.min(1, dt * 5);
       var legs = o.g.userData.legs || [];
