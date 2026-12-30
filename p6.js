@@ -69,27 +69,23 @@
     for (var k = 0; k < npcObjs.length; k++) {
       var o = npcObjs[k], q = o.g.position;
       try { o.g.visible = !away && !stage; } catch (e) { }
-      var danger = false;
-      for (var i = 0; i < herd.length; i++) {
-        var d = herd[i];
-        if (d && !d.dead && isPred(d) && Math.hypot(d.g.position.x - o.t.x, d.g.position.z - o.t.z) < 26) { danger = true; break; }
+      /* القعدة: مكان ثابت على دايرة صغيرة حوالين المشعل — مفيش مشي ناحية اللاعب ولا لف حواليه */
+      if (o.sx === undefined) {
+        var a = (k * 2.399963) % 6.283185, r = 1.5 + (k % 3) * 0.32;
+        o.sx = o.t.x + Math.cos(a) * r; o.sz = o.t.z + Math.sin(a) * r;
       }
-      var tx, tz, sp = 2.6;
-      if (danger) { tx = o.t.x; tz = o.t.z; sp = 5.4; }
-      else {
-        o.t_ -= dt;
-        if (o.t_ < 0) { o.t_ = 4 + R() * 7; var a = R() * Math.PI * 2, r = 1.5 + R() * 7; o.wx = o.t.x + Math.cos(a) * r; o.wz = o.t.z + Math.sin(a) * r; }
-        tx = o.wx; tz = o.wz;
+      /* يروح مكان قعدته مرة واحدة وبعدها يثبت عليه */
+      var dxs = o.sx - q.x, dzs = o.sz - q.z, ds = Math.hypot(dxs, dzs);
+      if (ds > .05) { var st = Math.min(ds, 2.4 * dt); q.x += dxs / ds * st; q.z += dzs / ds * st; }
+      /* لو اللاعب زقّه بعيد عن قعدته، يرجع لقعدته بهدوء — مش بيتحرك ناحيته */
+      q.y = H(q.x, q.z) - .46 + Math.sin(now() / 720 + k * 1.7) * .012;
+      var fx = o.t.x - q.x, fz = o.t.z - q.z;
+      if (Math.hypot(fx, fz) > .01) o.g.rotation.y += wrapA(Math.atan2(-fx, -fz) - o.g.rotation.y) * Math.min(1, dt * 5);
+      var legs = o.g.userData.legs || [];
+      for (var j = 0; j < legs.length; j++) {
+        var want = -1.38 + (j ? .2 : -.2);
+        legs[j].rotation.x += (want - legs[j].rotation.x) * Math.min(1, dt * 6);
       }
-      var dx = tx - q.x, dz = tz - q.z, l = Math.hypot(dx, dz);
-      if (l > .5) {
-        var st = Math.min(l, sp * dt);
-        q.x += dx / l * st; q.z += dz / l * st; o.ph += dt * sp * 1.9;
-        o.g.rotation.y += wrapA(Math.atan2(-dx, -dz) - o.g.rotation.y) * Math.min(1, dt * 8);
-      }
-      q.y = H(q.x, q.z);
-      var mv = l > .5, legs = o.g.userData.legs || [];
-      for (var j = 0; j < legs.length; j++) legs[j].rotation.x = mv ? Math.sin(o.ph + j * Math.PI) * .55 : 0;
     }
   }
 
