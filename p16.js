@@ -68,11 +68,11 @@
     /* ١) كل النودز كـObject3D (العضم بتتحول لـBone بعدين لو ظهرت فى skin) */
     for (i = 0; i < nodes.length; i++) objs.push(nodeObj(i));
 
-    /* ٢) ربط الأبناء */
+    /* ٢) علامة الأبناء بس — الربط الحقيقى بعد تحويل العضم (تحت) */
     var isChild = {};
     for (i = 0; i < nodes.length; i++) {
       var ch = nodes[i].children || [];
-      for (var c = 0; c < ch.length; c++) { objs[i].add(objs[ch[c]]); isChild[ch[c]] = 1; }
+      for (var c = 0; c < ch.length; c++) isChild[ch[c]] = 1;
     }
 
     /* ٣) العضم: أى نود مستخدم كـjoint يتحول لـBone */
@@ -84,17 +84,16 @@
       var b = new T.Bone();
       b.name = objs[i].name;
       b.position.copy(objs[i].position); b.quaternion.copy(objs[i].quaternion); b.scale.copy(objs[i].scale);
-      var kids = objs[i].children.slice();
-      for (var k = 0; k < kids.length; k++) b.add(kids[k]);
       boneOf[i] = b;
-      /* استبدل النود بالعضم عند الأب */
-      var par = null;
-      for (var j2 = 0; j2 < nodes.length; j2++) {
-        if ((nodes[j2].children || []).indexOf(i) >= 0) { par = objs[j2]; break; }
-      }
-      if (par) { par.remove(objs[i]); par.add(b); }
     }
     function realObj(idx) { return boneOf[idx] || objs[idx]; }
+
+    /* ٣ب) الربط: كل نود يتربط بأبوه الحقيقى (عضم أو Object3D) */
+    for (i = 0; i < nodes.length; i++) {
+      var ch2 = nodes[i].children || [];
+      var parObj = realObj(i);
+      for (var c2 = 0; c2 < ch2.length; c2++) parObj.add(realObj(ch2[c2]));
+    }
 
     /* ٤) الهياكل العظمية */
     var skeletons = (g.skins || []).map(function (sk) {
@@ -166,10 +165,17 @@
           var wMax = wType === 5121 ? 255 : wType === 5123 ? 65535 : 1;
           var wNorm = wType !== 5126 && (wAcc.normalized !== false);
           for (var wi = 0; wi < wArr.length; wi++) wOut[wi] = wNorm ? wArr[wi] / wMax : wArr[wi];
+          for (var vi = 0; vi < wOut.length; vi += 4) {
+            var sum = wOut[vi] + wOut[vi + 1] + wOut[vi + 2] + wOut[vi + 3];
+            if (sum > 1e-6 && Math.abs(sum - 1) > 1e-3) { wOut[vi] /= sum; wOut[vi + 1] /= sum; wOut[vi + 2] /= sum; wOut[vi + 3] /= sum; }
+          }
           geo.setAttribute('skinWeight', new T.Float32BufferAttribute(wOut, 4));
           m2 = new T.SkinnedMesh(geo, mat);
           m2.name = (target.name || 'mesh') + '_sk';
-          m2.bind(skeletons[nd.skin], new T.Matrix4());
+          var bm = new T.Matrix4();
+          try { bm.copy(target.matrixWorld); } catch (e) { }
+          if (target === objs[i]) bm.identity();
+          m2.bind(skeletons[nd.skin], bm);
         } else {
           m2 = new T.Mesh(geo, mat);
           m2.name = (target.name || 'mesh');
@@ -237,11 +243,12 @@
 
   var CDN = 'https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/glb/animals_pack/';
   /* kind -> {file, h (طول الموديل بالمتر)} */
+  /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
-    0: { file: 'Deer.glb', h: 1.15 },   /* غزال */
-    2: { file: 'Stag.glb', h: 1.35 },   /* وعل */
-    3: { file: 'Wolf.glb', h: 0.95 },   /* ذئب */
-    9: { file: 'Horse.glb', h: 1.65 }   /* حصان */
+    0: { file: 'Deer.glb', s: 0.21 },
+    2: { file: 'Stag.glb', s: 0.24 },
+    3: { file: 'Wolf.glb', s: 0.22 },
+    9: { file: 'Horse.glb', s: 0.30 }
   };
   var TPL = {}, loading = {}, mixers = [], dressed = 0;
 
@@ -258,24 +265,19 @@
     return loading[file];
   }
 
-  /* نسخة من موديل فيه هيكل عظمى (نفس طريقة SkeletonUtils): skeleton جديد + ربط العظام بالنسخة */
+  /* نسخة من موديل فيه هيكل عظمى: نعمل Skeleton جديد لعظام النسخة */
   function skinnedClone(src) {
-    var clone = src.clone(true);
-    var toSrc = new Map(), toDst = new Map();
-    (function par(a, b) {
-      toSrc.set(b, a); toDst.set(a, b);
-      for (var i = 0; i < a.children.length && i < b.children.length; i++) par(a.children[i], b.children[i]);
-    })(src, clone);
-    clone.traverse(function (node) {
-      if (!node.isSkinnedMesh) return;
-      var s = toSrc.get(node);
-      if (!s || !s.skeleton) return;
-      node.skeleton = s.skeleton.clone();
-      node.bindMatrix.copy(s.bindMatrix);
-      node.skeleton.bones = s.skeleton.bones.map(function (b) { return toDst.get(b) || b; });
-      node.bind(node.skeleton, node.bindMatrix);
-    });
-    return clone;
+    var c = src.clone(true);
+    var byName = {}; c.traverse(function (o) { if (o.name) byName[o.name] = o; });
+    var srcSkins = []; src.traverse(function (o) { if (o.isSkinnedMesh) srcSkins.push(o); });
+    var dstSkins = []; c.traverse(function (o) { if (o.isSkinnedMesh) dstSkins.push(o); });
+    for (var i = 0; i < dstSkins.length && i < srcSkins.length; i++) {
+      var s = srcSkins[i], d = dstSkins[i];
+      var bones = s.skeleton.bones.map(function (b) { return byName[b.name] || b; });
+      d.skeleton = new T.Skeleton(bones, s.skeleton.boneInverses);
+      d.bindMode = s.bindMode;
+    }
+    return c;
   }
 
   function clipsOf(m) {
@@ -294,26 +296,15 @@
     var tpl = TPL[spec.file];
     if (!d._orig) d._orig = d.g.children.slice();
     var root = skinnedClone(tpl.root);
-    /* المقاس على غلاف بره الموديل: الجلد بيتحسب فى مساحة الموديل نفسه، فالغلاف بيكبّر الكل مرة واحدة */
-    var box = new T.Box3().setFromObject(root);
-    var h = Math.max(0.01, box.max.y - box.min.y);
-    var s = spec.h / h;
     var wrap = new T.Group();
     wrap.add(root);
-    wrap.scale.setScalar(s);
-    wrap.position.set(-(box.max.x + box.min.x) / 2 * s, -box.min.y * s, -(box.max.z + box.min.z) / 2 * s);
+    wrap.scale.setScalar(spec.s);
+    wrap.position.set(0, 0, 0);
     while (d.g.children.length) d.g.remove(d.g.children[0]);
     d.g.add(wrap);
     try {
       d.g.updateMatrixWorld(true);
       wrap.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; });
-      /* بعض الموديلات هندستها مش فى مكان النود: نظبط الارتفاع على الأرض الحقيقية */
-      var wb = new T.Box3().setFromObject(d.g);
-      if (isFinite(wb.min.y) && isFinite(wb.max.y)) {
-        var ground = H(d.g.position.x, d.g.position.z);
-        wrap.position.y += (ground - wb.min.y) + 0.01;
-        d.g.updateMatrixWorld(true);
-      }
     } catch (e) { window.__p16err = (window.__p16err || '') + ' bind:' + e.message; }
     root = wrap;
     d._mod = wrap;
