@@ -300,6 +300,14 @@
     root.position.z -= (box.max.z + box.min.z) / 2;
     while (d.g.children.length) d.g.remove(d.g.children[0]);
     d.g.add(root);
+    /* لازم bind بمصفوفة العالم بعد الإضافة، وإلا الجلد بيتحسب بمقاس الموديل الأصلى فيختفى */
+    try {
+      root.updateMatrixWorld(true);
+      root.traverse(function (o) {
+        if (o.isSkinnedMesh) { o.frustumCulled = false; o.bind(o.skeleton, o.matrixWorld); }
+        else if (o.isMesh) o.frustumCulled = false;
+      });
+    } catch (e) { window.__p16err = (window.__p16err || '') + ' bind:' + e.message; }
     d._mod = root;
     d.__glb = 1;
     /* أنيميشن */
