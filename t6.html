@@ -25,7 +25,7 @@ new GLTFLoader().load('https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcas
   log('clips ' + g.animations.length + ' h ' + h.toFixed(1));
   const mx = new THREE.AnimationMixer(g.scene);
   const walk = g.animations.find(a => /Walk/i.test(a.name)) || g.animations[0];
-  mx.clipAction(walk).play();
+  if (!location.search.includes('noanim')) mx.clipAction(walk).play();
   log('playing ' + walk.name);
   cam.position.set(0, 1.1, 3.2); cam.lookAt(0, 0.6, 0);
   const clock = new THREE.Clock();
