@@ -62,7 +62,11 @@
     var t = torchObjs[ti] || torchObjs[0]; if (!t) return null;
     var g = human(NPC_COLORS[npcObjs.length % NPC_COLORS.length]);
     g.position.set(t.x + (R() - .5) * 2, H(t.x, t.z), t.z + (R() - .5) * 2); sc.add(g);
-    var o = { g: g, t: t, ti: ti, ph: 0, wx: g.position.x, wz: g.position.z, t_: 1 + R() * 4 };
+    /* دِكّة خشب يقعد عليها عشان القعود يبان */
+    var stump = new T.Mesh(new T.CylinderGeometry(.34, .4, .38, 10), M(0x6b4a2f, { roughness: .9 }));
+    stump.position.set(g.position.x, H(g.position.x, g.position.z) + .19, g.position.z);
+    sc.add(stump);
+    var o = { g: g, t: t, ti: ti, ph: 0, stump: stump, wx: g.position.x, wz: g.position.z, t_: 1 + R() * 4 };
     npcObjs.push(o); return o;
   }
   function npcStep(dt) {
@@ -84,7 +88,8 @@
       o.sx = tx; o.sz = tz;
       var dxs = tx - q.x, dzs = tz - q.z, ds = Math.hypot(dxs, dzs);
       if (ds > .05) { var st = Math.min(ds, 2.2 * dt); q.x += dxs / ds * st; q.z += dzs / ds * st; }
-      q.y = H(q.x, q.z) - .55 + Math.sin(now() / 720 + k * 1.7) * .012;
+      q.y = H(q.x, q.z) - .44 + Math.sin(now() / 720 + k * 1.7) * .012;
+      if (o.stump) o.stump.position.set(q.x, H(q.x, q.z) + .19, q.z);
       var fx = o.t.x - q.x, fz = o.t.z - q.z;
       if (Math.hypot(fx, fz) > .01) o.g.rotation.y += wrapA(Math.atan2(-fx, -fz) - o.g.rotation.y) * Math.min(1, dt * 5);
       var legs = o.g.userData.legs || [];
