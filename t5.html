@@ -71,11 +71,11 @@
     /* ١) كل النودز كـObject3D (العضم بتتحول لـBone بعدين لو ظهرت فى skin) */
     for (i = 0; i < nodes.length; i++) objs.push(nodeObj(i));
 
-    /* ٢) ربط الأبناء */
+    /* ٢) علامة الأبناء بس — الربط الحقيقى بعد تحويل العضم (تحت) */
     var isChild = {};
     for (i = 0; i < nodes.length; i++) {
       var ch = nodes[i].children || [];
-      for (var c = 0; c < ch.length; c++) { objs[i].add(objs[ch[c]]); isChild[ch[c]] = 1; }
+      for (var c = 0; c < ch.length; c++) isChild[ch[c]] = 1;
     }
 
     /* ٣) العضم: أى نود مستخدم كـjoint يتحول لـBone */
@@ -87,17 +87,16 @@
       var b = new T.Bone();
       b.name = objs[i].name;
       b.position.copy(objs[i].position); b.quaternion.copy(objs[i].quaternion); b.scale.copy(objs[i].scale);
-      var kids = objs[i].children.slice();
-      for (var k = 0; k < kids.length; k++) b.add(kids[k]);
       boneOf[i] = b;
-      /* استبدل النود بالعضم عند الأب */
-      var par = null;
-      for (var j2 = 0; j2 < nodes.length; j2++) {
-        if ((nodes[j2].children || []).indexOf(i) >= 0) { par = objs[j2]; break; }
-      }
-      if (par) { par.remove(objs[i]); par.add(b); }
     }
     function realObj(idx) { return boneOf[idx] || objs[idx]; }
+
+    /* ٣ب) الربط: كل نود يتربط بأبوه الحقيقى (عضم أو Object3D) */
+    for (i = 0; i < nodes.length; i++) {
+      var ch2 = nodes[i].children || [];
+      var parObj = realObj(i);
+      for (var c2 = 0; c2 < ch2.length; c2++) parObj.add(realObj(ch2[c2]));
+    }
 
     /* ٤) الهياكل العظمية */
     var skeletons = (g.skins || []).map(function (sk) {
@@ -169,10 +168,17 @@
           var wMax = wType === 5121 ? 255 : wType === 5123 ? 65535 : 1;
           var wNorm = wType !== 5126 && (wAcc.normalized !== false);
           for (var wi = 0; wi < wArr.length; wi++) wOut[wi] = wNorm ? wArr[wi] / wMax : wArr[wi];
+          for (var vi = 0; vi < wOut.length; vi += 4) {
+            var sum = wOut[vi] + wOut[vi + 1] + wOut[vi + 2] + wOut[vi + 3];
+            if (sum > 1e-6 && Math.abs(sum - 1) > 1e-3) { wOut[vi] /= sum; wOut[vi + 1] /= sum; wOut[vi + 2] /= sum; wOut[vi + 3] /= sum; }
+          }
           geo.setAttribute('skinWeight', new T.Float32BufferAttribute(wOut, 4));
           m2 = new T.SkinnedMesh(geo, mat);
           m2.name = (target.name || 'mesh') + '_sk';
-          m2.bind(skeletons[nd.skin], new T.Matrix4());
+          var bm = new T.Matrix4();
+          try { bm.copy(target.matrixWorld); } catch (e) { }
+          if (target === objs[i]) bm.identity();
+          m2.bind(skeletons[nd.skin], bm);
         } else {
           m2 = new T.Mesh(geo, mat);
           m2.name = (target.name || 'mesh');
@@ -256,7 +262,6 @@ fetch('https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/gl
    var mx=new THREE.AnimationMixer(m.root);
    var walk=m.clips.filter(function(c){return /Walk/i.test(c.name)})[0]||m.clips[0];
    if(walk){mx.clipAction(walk).play(); log('playing '+walk.name);}
-   var t0=performance.now();
    (function loop(){ mx.update(0.016); renderer.render(scene,cam); requestAnimationFrame(loop); })();
    cam.position.set(0,1.2,3.4); cam.lookAt(0,0.7,0);
    window.__t5={clips:m.clips.length, h:(box.max.y-box.min.y)};
