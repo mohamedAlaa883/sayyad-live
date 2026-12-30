@@ -289,26 +289,22 @@
     var tpl = TPL[spec.file];
     if (!d._orig) d._orig = d.g.children.slice();
     var root = skinnedClone(tpl.root);
-    /* مقاس ومعايرة */
+    /* المقاس على غلاف بره الموديل: الجلد بيتحسب فى مساحة الموديل نفسه، فالغلاف بيكبّر الكل مرة واحدة */
     var box = new T.Box3().setFromObject(root);
     var h = Math.max(0.01, box.max.y - box.min.y);
     var s = spec.h / h;
-    root.scale.setScalar(s);
-    box.setFromObject(root);
-    root.position.y -= box.min.y;
-    root.position.x -= (box.max.x + box.min.x) / 2;
-    root.position.z -= (box.max.z + box.min.z) / 2;
+    var wrap = new T.Group();
+    wrap.add(root);
+    wrap.scale.setScalar(s);
+    wrap.position.set(-(box.max.x + box.min.x) / 2 * s, -box.min.y * s, -(box.max.z + box.min.z) / 2 * s);
     while (d.g.children.length) d.g.remove(d.g.children[0]);
-    d.g.add(root);
-    /* لازم bind بمصفوفة العالم بعد الإضافة، وإلا الجلد بيتحسب بمقاس الموديل الأصلى فيختفى */
+    d.g.add(wrap);
     try {
-      root.updateMatrixWorld(true);
-      root.traverse(function (o) {
-        if (o.isSkinnedMesh) { o.frustumCulled = false; o.bind(o.skeleton, o.matrixWorld); }
-        else if (o.isMesh) o.frustumCulled = false;
-      });
+      wrap.updateMatrixWorld(true);
+      wrap.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; });
     } catch (e) { window.__p16err = (window.__p16err || '') + ' bind:' + e.message; }
-    d._mod = root;
+    root = wrap;
+    d._mod = wrap;
     d.__glb = 1;
     /* أنيميشن */
     var cl = clipsOf(tpl);
