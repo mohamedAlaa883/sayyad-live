@@ -248,14 +248,15 @@
   /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
     0: { file: 'Deer.glb', local: 'deer_q.glb', s: 0.21 },
-    2: { file: 'Stag.glb', local: 'stag.glb', s: 0.24 },
+    2: { file: 'Stag.glb', local: 'stag.glb', pb: 'Stag', s: 0.24 },
     3: { file: 'Wolf.glb', local: 'wolf.glb', s: 0.22 },
-    9: { file: 'Horse.glb', local: 'horse.glb', s: 0.30 }
+    9: { file: 'Horse.glb', local: 'horse.glb', pb: 'Horse', s: 0.30 }
   };
   var TPL = {}, loading = {}, mixers = [], dressed = 0;
 
-  function loadOne(file, localName) {
+  function loadOne(file, localName, partBase) {
     localName = localName || file;
+    partBase = partBase || localName.replace('.glb', '');
     if (TPL[file]) return Promise.resolve(TPL[file]);
     if (loading[file]) return loading[file];
     /* نسخة مدمجة (الـAPK): الموديلات جوّه التطبيق مش من الشبكة */
@@ -288,7 +289,7 @@
       for (i = 0; i < list.length; i++) { out.set(new Uint8Array(list[i]), off); off += list[i].byteLength; }
       return out.buffer;
     }
-    var base = localName.replace('.glb', '');
+    var base = partBase;
     loading[file] = grab(LOCAL + localName)
       .then(function (b) {
         if (isGLB(b)) return b;
@@ -404,7 +405,7 @@
   function boot() {
     if (typeof GLB3 === 'undefined' || typeof herd === 'undefined') { setTimeout(boot, 400); return; }
     var specs = Object.keys(MAP).map(function (k) { return MAP[k]; });
-    Promise.all(specs.map(function (sp) { return loadOne(sp.file, sp.local); })).then(function () {
+    Promise.all(specs.map(function (sp) { return loadOne(sp.file, sp.local, sp.pb); })).then(function () {
       applyAll();
       setInterval(applyAll, 2500);
     });
