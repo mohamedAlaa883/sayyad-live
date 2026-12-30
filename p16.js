@@ -305,8 +305,15 @@
     while (d.g.children.length) d.g.remove(d.g.children[0]);
     d.g.add(wrap);
     try {
-      wrap.updateMatrixWorld(true);
+      d.g.updateMatrixWorld(true);
       wrap.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; });
+      /* بعض الموديلات هندستها مش فى مكان النود: نظبط الارتفاع على الأرض الحقيقية */
+      var wb = new T.Box3().setFromObject(d.g);
+      if (isFinite(wb.min.y) && isFinite(wb.max.y)) {
+        var ground = H(d.g.position.x, d.g.position.z);
+        wrap.position.y += (ground - wb.min.y) + 0.01;
+        d.g.updateMatrixWorld(true);
+      }
     } catch (e) { window.__p16err = (window.__p16err || '') + ' bind:' + e.message; }
     root = wrap;
     d._mod = wrap;
