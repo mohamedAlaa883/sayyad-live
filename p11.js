@@ -155,8 +155,11 @@
     var t = (ts || 0) / 1000;
     var dt = last ? Math.min(.1, t - last) : 0.016; last = t;
     frame++;
-    if (frame === 10 || frame === 60 || (frame % 180) === 0) { classify(frame > 20); bindTorch(); }
-    step(dt, t);
+    try {
+      if (frame === 10 || frame === 60 || (frame % 180) === 0) { classify(frame > 20); bindTorch(); }
+      step(dt, t);
+    } catch (e) { window.__p14err = e.message; }
+    window.__p14n = npcs.length; window.__p14f = frame;
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
