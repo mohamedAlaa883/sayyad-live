@@ -247,10 +247,10 @@
   /* kind -> {file, h (طول الموديل بالمتر)} */
   /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
-    0: { file: 'Deer.glb', s: 0.21 },
-    2: { file: 'Stag.glb', s: 0.24 },
-    3: { file: 'Wolf.glb', s: 0.22 },
-    9: { file: 'Horse.glb', s: 0.30 }
+    0: { file: 'deer_q.glb', s: 0.21 },
+    2: { file: 'stag.glb', s: 0.24 },
+    3: { file: 'wolf.glb', s: 0.22 },
+    9: { file: 'horse.glb', s: 0.30 }
   };
   var TPL = {}, loading = {}, mixers = [], dressed = 0;
 
@@ -275,12 +275,28 @@
       var h = new Uint8Array(b, 0, 4);
       return h[0] === 0x67 && h[1] === 0x6c && h[2] === 0x54 && h[3] === 0x46;
     }
-    loading[file] = fetch(LOCAL + file, { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
-      .catch(function () { return null; })
+    /* الملفات الكبيرة بتتقسيم جزئين على الاستضافة، فبنجمعهم هنا */
+    function grab(url) {
+      return fetch(url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer() : null; }).catch(function () { return null; });
+    }
+    function joinParts(list) {
+      if (!list.length) return null;
+      var total = 0, i;
+      for (i = 0; i < list.length; i++) total += list[i].byteLength;
+      var out = new Uint8Array(total), off = 0;
+      for (i = 0; i < list.length; i++) { out.set(new Uint8Array(list[i]), off); off += list[i].byteLength; }
+      return out.buffer;
+    }
+    var base = file.replace('.glb', '');
+    loading[file] = grab(LOCAL + file)
       .then(function (b) {
         if (isGLB(b)) return b;
-        return fetch(CDN + file, { cache: 'force-cache' }).then(function (r) { return r.arrayBuffer(); });
+        return Promise.all([grab(LOCAL + base + '_p1.bin'), grab(LOCAL + base + '_p2.bin')])
+          .then(function (parts) {
+            var joined = joinParts(parts.filter(function (x) { return x; }));
+            if (isGLB(joined)) return joined;
+            return fetch(CDN + file, { cache: 'force-cache' }).then(function (r) { return r.arrayBuffer(); });
+          });
       })
       .then(function (b) {
         var m = GLB3.load(b, T);
