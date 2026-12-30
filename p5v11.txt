@@ -1,0 +1,269 @@
+<script>
+/* ===== p5: Sculta 3D models (sayyad) ===== */
+(function () {
+  if (window.__sculta) return; window.__sculta = 1;
+
+  /* icons + manifest (the page ships without them) */
+  try {
+    var head = document.head || document.documentElement;
+    function tag(t, attrs) { var e = document.createElement(t); for (var k in attrs) e.setAttribute(k, attrs[k]); head.appendChild(e); }
+    if (!document.querySelector('link[rel="icon"]')) tag('link', { rel: 'icon', type: 'image/png', href: 'favicon.png' });
+    if (!document.querySelector('link[rel="manifest"]')) tag('link', { rel: 'manifest', href: 'manifest.webmanifest' });
+    tag('link', { rel: 'apple-touch-icon', href: 'apple-touch-icon.png' });
+    tag('meta', { name: 'theme-color', content: '#24312a' });
+  } catch (e) { }
+
+  /* ---- minimal glTF-binary reader (three r160 has no GLTFLoader here) ---- */
+  var COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+  var NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+  function parseGLB(buf) {
+    var dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not glb');
+    var off = 12, json = null, bin = null;
+    while (off + 8 <= buf.byteLength) {
+      var len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true), chunk = buf.slice(off + 8, off + 8 + len);
+      if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(chunk));
+      else if (type === 0x004E4942) bin = chunk;
+      off += 8 + len;
+    }
+    return { json: json, bin: bin };
+  }
+  function acc(g, bin, i) {
+    var a = g.accessors[i], bv = g.bufferViews[a.bufferView], Arr = COMP[a.componentType], n = NUM[a.type];
+    var start = (bv.byteOffset || 0) + (a.byteOffset || 0), stride = bv.byteStride || 0;
+    if (!stride || stride === n * Arr.BYTES_PER_ELEMENT) return new Arr(bin, start, a.count * n);
+    var out = new Arr(a.count * n), src = new DataView(bin), esz = Arr.BYTES_PER_ELEMENT;
+    for (var k = 0; k < a.count; k++) for (var c = 0; c < n; c++) {
+      var o = start + k * stride + c * esz;
+      out[k * n + c] = Arr === Float32Array ? src.getFloat32(o, true) : Arr === Uint16Array ? src.getUint16(o, true)
+        : Arr === Uint32Array ? src.getUint32(o, true) : Arr === Uint8Array ? src.getUint8(o) : src.getInt16(o, true);
+    }
+    return out;
+  }
+  function buildModel(buf) {
+    var p = parseGLB(buf), g = p.json, bin = p.bin;
+    var mats = (g.materials || []).map(function (m) {
+      var q = m.pbrMetallicRoughness || {}, c = q.baseColorFactor || [1, 1, 1, 1];
+      var mat = new T.MeshStandardMaterial({
+        color: new T.Color(c[0], c[1], c[2]),
+        metalness: q.metallicFactor === undefined ? 0 : q.metallicFactor,
+        roughness: q.roughnessFactor === undefined ? 1 : q.roughnessFactor,
+        side: m.doubleSided ? T.DoubleSide : T.FrontSide
+      });
+      mat.name = m.name || '';
+      return mat;
+    });
+    var geos = (g.meshes || []).map(function (m) {
+      return m.primitives.map(function (pr) {
+        var geo = new T.BufferGeometry(), at = pr.attributes;
+        geo.setAttribute('position', new T.BufferAttribute(acc(g, bin, at.POSITION), 3));
+        if (at.NORMAL !== undefined) geo.setAttribute('normal', new T.BufferAttribute(acc(g, bin, at.NORMAL), 3));
+        if (at.TEXCOORD_0 !== undefined) geo.setAttribute('uv', new T.BufferAttribute(acc(g, bin, at.TEXCOORD_0), 2));
+        if (pr.indices !== undefined) geo.setIndex(new T.BufferAttribute(acc(g, bin, pr.indices), 1));
+        if (at.NORMAL === undefined) geo.computeVertexNormals();
+        return { geo: geo, mat: pr.material === undefined ? null : pr.material };
+      });
+    });
+    function node(i) {
+      var n = g.nodes[i], prims = n.mesh === undefined ? null : geos[n.mesh], o;
+      if (prims && prims.length === 1) {
+        o = new T.Mesh(prims[0].geo, prims[0].mat === null ? new T.MeshStandardMaterial({ color: 0xffffff }) : mats[prims[0].mat]);
+      } else o = new T.Group();
+      o.name = n.name || ('n' + i);
+      if (n.matrix) new T.Matrix4().fromArray(n.matrix).decompose(o.position, o.quaternion, o.scale);
+      else {
+        if (n.translation) o.position.fromArray(n.translation);
+        if (n.rotation) o.quaternion.fromArray(n.rotation);
+        if (n.scale) o.scale.fromArray(n.scale);
+      }
+      if (prims && prims.length > 1) prims.forEach(function (pr, pi) {
+        var mm = new T.Mesh(pr.geo, pr.mat === null ? new T.MeshStandardMaterial({ color: 0xffffff }) : mats[pr.mat]);
+        mm.name = o.name + (pi ? '_' + pi : ''); o.add(mm);
+      });
+      (n.children || []).forEach(function (c) { o.add(node(c)); });
+      o.traverse(function (x) { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+      return o;
+    }
+    var root = new T.Group();
+    (g.scenes[g.scene || 0].nodes || []).forEach(function (i) { root.add(node(i)); });
+    return root;
+  }
+  function pivot(node, name) {
+    if (!node) return null;
+    var c = null;
+    for (var i = 0; i < node.children.length; i++) if (node.children[i].name === name) { c = node.children[i]; break; }
+    if (!c) for (var j = 0; j < node.children.length; j++) if (node.children[j].isMesh) { c = node.children[j]; break; }
+    if (!c) return null;
+    var pv = c.position.clone();
+    node.children.forEach(function (x) { x.position.sub(pv); });
+    node.position.add(pv);
+    return pv;
+  }
+  function b64(buf) {
+    var s = '', b = new Uint8Array(buf), CH = 0x8000;
+    for (var i = 0; i < b.length; i += CH) s += String.fromCharCode.apply(null, b.subarray(i, i + CH));
+    return atob(btoa(s));
+  }
+
+  /* ---- model registry ---- */
+  var KIND = { 0: 'gazelle', 1: 'rabbit', 2: 'ibex', 3: 'wolf', 4: 'bear', 5: 'duck', 6: 'leopard', 7: 'cheetah', 8: 'lion', 9: 'horse' };
+  var TPL = {}, PROP = {}, ready = false;
+
+  function rigAnimal(g, name, i) {
+    var head = g.getObjectByName('head');
+    pivot(head, 'headRig');
+    var legs = ['FL', 'FR', 'BL', 'BR'].map(function (k) {
+      var l = g.getObjectByName('leg' + k);
+      if (!l) return null;
+      pivot(l, 'leg' + k);
+      var knee = l.getObjectByName('knee');
+      if (knee) { pivot(knee, 'knee' + k); knee.userData.s = (k[0] === 'B' ? 1 : -1); }
+      l.userData.knee = knee;
+      return l;
+    });
+    return { head: head, legs: legs };
+  }
+
+  function dress(d, i) {
+    var ki = KINDS.indexOf(d.k), name = KIND[ki], tpl = TPL[name];
+    if (!tpl) return false;
+    if (!d._orig) d._orig = d.g.children.slice();
+    while (d.g.children.length) d.g.remove(d.g.children[0]);
+    var g = tpl.clone(true);
+    g.rotation.y = Math.PI / 2;             // sculta +X nose -> game -Z
+    g.position.set(0, 0, 0);
+    var r = rigAnimal(g, name, i);
+    var box = new T.Box3().setFromObject(g);
+    g.position.y -= box.min.y;              // feet on the ground
+    g.scale.setScalar(0.96 + Math.random() * 0.08);
+    d.g.add(g);
+    d.g.scale.set(1, 1, 1);
+    d.neck = r.head || d.neck;
+    if (r.legs[0] && r.legs[1] && r.legs[2] && r.legs[3]) d.legs = r.legs;
+    d._mod = g;
+    return true;
+  }
+
+  function undress(d) {
+    if (!d._orig) return;
+    while (d.g.children.length) d.g.remove(d.g.children[0]);
+    d._orig.forEach(function (c) { d.g.add(c); });
+    d._mod = null;
+  }
+
+  var ON = true;
+  try { ON = localStorage.getItem('scultaModels') !== '0'; } catch (e) { }
+
+  function applyAll() {
+    if (!ready) return;
+    herd.forEach(function (d, i) { try { ON ? dress(d, i) : undress(d); } catch (e) { window.__scErr = (window.__scErr || '') + ' dress:' + e.message; } });
+    document.documentElement.setAttribute('data-sculta', ON ? '1' : '0');
+  }
+
+  /* ---- scattered props ---- */
+  var PROPS = [
+    { n: 'rock_a', count: 34, s: [0.7, 2.1] },
+    { n: 'rock_b', count: 12, s: [0.6, 1.5] },
+    { n: 'stump', count: 12, s: [0.8, 1.3] },
+    { n: 'log', count: 14, s: [0.9, 1.4] },
+    { n: 'dead_tree', count: 12, s: [0.85, 1.35] },
+    { n: 'fence', count: 8, s: [0.9, 1.15] }
+  ];
+
+  function placeProps() {
+    var dummy = new T.Object3D(), col = new T.Color();
+    PROPS.forEach(function (spec) {
+      var tpl = PROP[spec.n];
+      if (!tpl) return;
+      var mesh = null;
+      tpl.traverse(function (o) { if (o.isMesh && !mesh) mesh = o; });
+      if (!mesh) return;
+      var inst = new T.InstancedMesh(mesh.geometry, mesh.material, spec.count);
+      inst.castShadow = true; inst.receiveShadow = true;
+      var n = 0, guard = 0;
+      while (n < spec.count && guard++ < spec.count * 40) {
+        var x = (Math.random() - 0.5) * 176, z = (Math.random() - 0.5) * 176;
+        if (Math.hypot(x - 30, z + 30) < 26) continue;       // lake
+        if (Math.hypot(x, z) < 12) continue;                 // camp
+        if (Math.hypot(x - 30, z + 30) < 30 && Math.random() < 0.6) continue;
+        var scl = spec.s[0] + Math.random() * (spec.s[1] - spec.s[0]);
+        dummy.position.set(x, H(x, z) - 0.04, z);
+        dummy.rotation.set(0, Math.random() * 6.283, 0);
+        dummy.scale.setScalar(scl);
+        dummy.updateMatrix();
+        inst.setMatrixAt(n, dummy.matrix);
+        col.setRGB(0.88 + Math.random() * 0.24, 0.88 + Math.random() * 0.24, 0.88 + Math.random() * 0.22);
+        inst.setColorAt(n, col);
+        n++;
+      }
+      inst.count = n;
+      inst.frustumCulled = false;
+      sc.add(inst);
+    });
+    // one landmark watchtower and one campfire near the start
+    ['watchtower', 'campfire'].forEach(function (n) {
+      var tpl = PROP[n];
+      if (!tpl) return;
+      var g = tpl.clone(true);
+      var x = n === 'campfire' ? 7 : -14, z = n === 'campfire' ? 9 : 18;
+      g.position.set(x, H(x, z) - 0.03, z);
+      g.rotation.y = n === 'campfire' ? 0 : 0.6;
+      sc.add(g);
+    });
+  }
+
+  /* ---- boot ---- */
+  function decodeAll(data) {
+    Object.keys(data).forEach(function (k) {
+      try {
+        var bin = Uint8Array.from(atob(data[k]), function (c) { return c.charCodeAt(0); });
+        var model = buildModel(bin.buffer);
+        if (k.indexOf('prop_') === 0) PROP[k.slice(5)] = model;
+        else TPL[k] = model;
+      } catch (e) { }
+    });
+  }
+
+  function ui() {
+    var b = document.createElement('button');
+    b.textContent = 'موديلات 3D جديدة: ' + (ON ? 'ON' : 'OFF');
+    b.style.cssText = 'position:fixed;left:12px;bottom:170px;z-index:40;border:2px solid #ffd08a99;background:#1d281fb0;color:#fff3e0;border-radius:12px;padding:8px 10px;font-size:12px;font-family:system-ui';
+    b.onclick = function () {
+      ON = !ON;
+      try { localStorage.setItem('scultaModels', ON ? '1' : '0'); } catch (e) { }
+      b.textContent = 'موديلات 3D جديدة: ' + (ON ? 'ON' : 'OFF');
+      applyAll();
+    };
+    document.body.appendChild(b);
+  }
+
+  /* keep the net dock (QR / room / code) out of the way while hunting */
+  try {
+    setInterval(function () {
+      var joy = document.getElementById('joy'), dock = document.getElementById('netDock');
+      if (!joy || !dock) return;
+      var playing = getComputedStyle(joy).display !== 'none';
+      dock.style.display = playing ? 'none' : 'flex';
+    }, 400);
+  } catch (e) { }
+
+  var FILES = ['mm1.js','mm2.js','nn6.js','nn2.js','mm5.js','mm6.js','nn3.js','mm8.js','nn4.js','nn5.js','duck1.js'];
+  var fi = 0;
+  function next() {
+    if (fi >= FILES.length) {
+      try { decodeAll(window.SCULTA_MODELS || {}); } catch (e) { window.__scErr = 'decode:' + e.message; }
+      ready = true;
+      try { applyAll(); } catch (e) { window.__scErr = 'apply:' + e.message; }
+      try { placeProps(); } catch (e) { window.__scErr = (window.__scErr || '') + ' props:' + e.message; }
+      try { ui(); } catch (e) { window.__scErr = (window.__scErr || '') + ' ui:' + e.message; }
+      return;
+    }
+    var tag = document.createElement('script');
+    tag.src = FILES[fi++];
+    tag.onload = next;
+    tag.onerror = next;
+    document.head.appendChild(tag);
+  }
+  next();
+})();
+</script>
