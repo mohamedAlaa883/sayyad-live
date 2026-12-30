@@ -241,7 +241,8 @@
   'use strict';
   if (window.__p16) return; window.__p16 = 1;
 
-  var CDN = 'https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/glb/animals_pack/';
+  /* الموديلات بقت على استضافتنا (نفس مجلد الموقع) — مفيش اعتماد على CDN برّه */
+  var CDN = '';
   /* kind -> {file, h (طول الموديل بالمتر)} */
   /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
@@ -255,6 +256,19 @@
   function loadOne(file) {
     if (TPL[file]) return Promise.resolve(TPL[file]);
     if (loading[file]) return loading[file];
+    /* نسخة مدمجة (الـAPK): الموديلات جوّه التطبيق مش من الشبكة */
+    var b64 = (window.SCULTA_GLB_B64 || {})[file];
+    if (b64) {
+      loading[file] = new Promise(function (res) {
+        try {
+          var bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+          for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+          TPL[file] = GLB3.load(u8.buffer, T);
+          res(TPL[file]);
+        } catch (e) { window.__p16err = (window.__p16err || '') + ' b64:' + e.message; res(null); }
+      });
+      return loading[file];
+    }
     loading[file] = fetch(CDN + file, { cache: 'force-cache' })
       .then(function (r) { return r.arrayBuffer(); })
       .then(function (b) {
