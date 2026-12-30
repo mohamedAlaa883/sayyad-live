@@ -14,6 +14,10 @@
           { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(self), microphone=()" }
         ]
       }
+    ],
+    "rewrites": [
+      { "source": "/favicon.ico", "destination": "/favicon.png" },
+      { "source": "/manifest.json", "destination": "/manifest.webmanifest" }
     ]
   }
 }
