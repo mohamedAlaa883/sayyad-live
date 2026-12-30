@@ -241,8 +241,9 @@
   'use strict';
   if (window.__p16) return; window.__p16 = 1;
 
-  /* الموديلات بقت على استضافتنا (نفس مجلد الموقع) — مفيش اعتماد على CDN برّه */
-  var CDN = '';
+  /* الموديلات على استضافتنا أولاً، ولو الملف مش موجود نرجع للنسخة العامة */
+  var LOCAL = '';
+  var CDN = 'https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/glb/animals_pack/';
   /* kind -> {file, h (طول الموديل بالمتر)} */
   /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
@@ -269,8 +270,18 @@
       });
       return loading[file];
     }
-    loading[file] = fetch(CDN + file, { cache: 'force-cache' })
-      .then(function (r) { return r.arrayBuffer(); })
+    function isGLB(b) {
+      if (!b || b.byteLength < 12) return false;
+      var h = new Uint8Array(b, 0, 4);
+      return h[0] === 0x67 && h[1] === 0x6c && h[2] === 0x54 && h[3] === 0x46;
+    }
+    loading[file] = fetch(LOCAL + file, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+      .catch(function () { return null; })
+      .then(function (b) {
+        if (isGLB(b)) return b;
+        return fetch(CDN + file, { cache: 'force-cache' }).then(function (r) { return r.arrayBuffer(); });
+      })
       .then(function (b) {
         var m = GLB3.load(b, T);
         TPL[file] = m; return m;
