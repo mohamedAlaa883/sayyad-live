@@ -32,16 +32,5 @@
     for(var i=0;i<files.length;i++) out.push(await getPart(files[i],3));
     var html=out.join("");
     try{
-      var r5=await fetch("p5v15.txt",{cache:"no-store"});
+      var r5=await fetch("p5v16.txt",{cache:"no-store"});
       if(r5.ok){
-        var p5=(await r5.text()).replace(/\s+$/,"");
-        html=html.replace("</body>",p5+"</body>");
-      }
-    }catch(e){}
-    document.open();document.write(html);document.close();
-  }catch(e){
-    retryScreen(e.message||"خطأ في التحميل");
-  }
-})();
-</script>
-</html>
