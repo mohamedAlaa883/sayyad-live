@@ -58,9 +58,32 @@
     for (var i = 0; i < torchObjs.length; i++) { var l = Math.hypot(torchObjs[i].x - x, torchObjs[i].z - z); if (l < bl) { b = torchObjs[i]; bl = l; } }
     return b;
   }
+  /* شخص واضح: كتفين ودراعات وقبعة ورجلين — مش كبسولة */
+  function person(color) {
+    var g = new T.Group(), c = M(color), skin = M(0xc58c64), pants = M(0x3a332c), legs = [];
+    part(g, new T.CapsuleGeometry(.2, .42, 4, 8), c, 0, 1.12, 0);           /* الجسم */
+    part(g, new T.BoxGeometry(.46, .15, .27), c, 0, 1.42, 0);               /* الكتفين */
+    for (var a = 0; a < 2; a++) {
+      var sx = a ? 1 : -1;
+      part(g, new T.CylinderGeometry(.058, .05, .52, 7), c, sx * .26, 1.18, 0, 0, 0, sx * .16); /* الدراع */
+      part(g, new T.SphereGeometry(.062, 8, 6), skin, sx * .30, .93, .02);  /* الإيد */
+    }
+    part(g, new T.SphereGeometry(.135, 10, 8), skin, 0, 1.62, 0);           /* الراس */
+    part(g, new T.CylinderGeometry(.12, .21, .1, 10), pants, 0, 1.73, 0);   /* القبعة */
+    part(g, new T.BoxGeometry(.3, .3, .16), M(0x5a4a34), 0, 1.18, .22);     /* شنطة على الظهر */
+    for (var l = 0; l < 2; l++) {
+      var lg = new T.Group();
+      lg.position.set(l ? .11 : -.11, .82, 0);
+      part(lg, new T.CylinderGeometry(.085, .07, .8, 7), pants, 0, -.4, 0);
+      g.add(lg); legs.push(lg);
+    }
+    g.userData.legs = legs;
+    return g;
+  }
+
   function addNpc(ti) {
     var t = torchObjs[ti] || torchObjs[0]; if (!t) return null;
-    var g = human(NPC_COLORS[npcObjs.length % NPC_COLORS.length]);
+    var g = person(NPC_COLORS[npcObjs.length % NPC_COLORS.length]);
     g.position.set(t.x + (R() - .5) * 2, H(t.x, t.z), t.z + (R() - .5) * 2); sc.add(g);
     /* دِكّة خشب يقعد عليها عشان القعود يبان */
     var stump = new T.Mesh(new T.CylinderGeometry(.34, .4, .38, 10), M(0x6b4a2f, { roughness: .9 }));
