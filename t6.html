@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><title>gltf loader test</title>
+<style>body{margin:0;background:#334;color:#fff;font-family:system-ui}#log{position:fixed;top:6px;left:6px;font-size:12px;white-space:pre;background:#0009;padding:6px;border-radius:6px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body><div id="log">loading…</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const log = s => { document.getElementById('log').textContent += '\n' + s; };
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x334455);
+const cam = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 500);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
+const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(3,6,4); scene.add(dl);
+window.__three = THREE; window.__scene = scene; window.__cam = cam;
+new GLTFLoader().load('https://cdn.jsdelivr.net/gh/trebeljahr/quaternius-showcase@main/public/glb/animals_pack/Deer.glb', g => {
+  const box = new THREE.Box3().setFromObject(g.scene);
+  const h = box.max.y - box.min.y;
+  const s = 1.15 / h;
+  g.scene.scale.setScalar(s);
+  g.scene.position.y = -box.min.y * s;
+  scene.add(g.scene);
+  log('clips ' + g.animations.length + ' h ' + h.toFixed(1));
+  const mx = new THREE.AnimationMixer(g.scene);
+  const walk = g.animations.find(a => /Walk/i.test(a.name)) || g.animations[0];
+  mx.clipAction(walk).play();
+  log('playing ' + walk.name);
+  cam.position.set(0, 1.1, 3.2); cam.lookAt(0, 0.6, 0);
+  const clock = new THREE.Clock();
+  (function loop(){ mx.update(clock.getDelta()); renderer.render(scene, cam); requestAnimationFrame(loop); })();
+  window.__ok = 1;
+}, undefined, e => log('ERR ' + e.message));
+</script></body></html>
