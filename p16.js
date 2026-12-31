@@ -248,7 +248,7 @@
   /* المقاسات اتظبطت بالتجربة: Box3 بيحسب الهندسة قبل الجلد فبيغلط (الموديل بيطلع أصغر 80 مرة) */
   var MAP = {
     0: { file: 'Deer.glb', local: 'deer_q.glb', s: 0.21 },
-    1: { file: 'Fox.glb', local: 'fox.glb', s: 0.14 },
+    1: { file: 'Fox.glb', local: 'fox.glb', s: 0.20 },
     2: { file: 'Stag.glb', local: 'stag.glb', pb: 'Stag', s: 0.24 },
     3: { file: 'Wolf.glb', local: 'wolf.glb', s: 0.22 },
     9: { file: 'Horse.glb', local: 'horse.glb', pb: 'Horse', s: 0.30 }
